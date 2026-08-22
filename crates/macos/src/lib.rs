@@ -66,7 +66,7 @@ pub fn activate(pid: Option<i32>, id: &str, frame: (f64, f64, f64, f64), debug: 
 
 /// Enumerate on-screen elements.
 ///
-/// On macOS this walks the accessibility tree of `pid`
+/// On macOS this walks the accessibility tree of `pid` (or the frontmost app
 /// when `pid` is `None`). On other platforms it returns mock data. `debug`
 /// prints walker diagnostics to stderr (macOS only). Elements are returned in
 /// AX tree order; callers sort for presentation (see `sort_by_position` in the
@@ -240,11 +240,11 @@ mod ax {
         }
     }
 
-    /// Collect an element's AX children.
-    /// windows in AXChildren only when the app is frontmost; AXWindows returns
-    /// them regardless of focus. Union both so backgrounded apps still
-    /// enumerate. Dedup by identity (AXUIElement is a CF object; `==` is
-    /// pointer equality).
+    /// Collect an element's AX children. At the app root, macOS puts windows
+    /// in AXChildren only when the app is frontmost; AXWindows returns them
+    /// regardless of focus. Union both so backgrounded apps still enumerate.
+    /// Dedup by identity (AXUIElement is a CF object; `==` is pointer
+    /// equality).
     fn children_of(el: &AXUIElement, depth: usize, debug: bool) -> Vec<AXUIElement> {
         if depth == 0 {
             let mut seen: Vec<AXUIElement> = Vec::new();

@@ -3,7 +3,7 @@
 //! Demonstrates the element → hint pipeline. On macOS this enumerates real
 //! on-screen elements via AXUIElement; elsewhere it falls back to mock data.
 
-use hintnav_core::{assign_hints, sort_by_position};
+use hintnav_core::{assign_hints, dedup_nested_frames, sort_by_position};
 
 fn main() {
     let debug = std::env::args().any(|a| a == "--debug");
@@ -17,8 +17,10 @@ fn main() {
     let mut elements = hintnav_macos::enumerate_elements(debug);
     println!("elements found: {}", elements.len());
 
-    // Reading order is a presentation choice, not an enumeration property —
-    // sort here so the backend stays order-agnostic.
+    // Drop nested containers so a button inside a container doesn't get two
+    // hints on the same spot, then sort in reading order. Both are
+    // presentation choices — the backend stays order-agnostic.
+    dedup_nested_frames(&mut elements);
     sort_by_position(&mut elements);
 
     let hints =

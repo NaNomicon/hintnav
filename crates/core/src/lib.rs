@@ -29,6 +29,39 @@ pub fn sort_by_position(elements: &mut [Element]) {
     });
 }
 
+/// Drop elements whose frame fully contains another element's frame.
+///
+/// Nested actionable elements (a button inside a container inside a scroll
+/// area) would otherwise each get a hint on the same spot. Keep the innermost
+/// element and drop the containers. Strict containment (at least one edge
+/// differs) so identical frames are both kept.
+///
+/// O(n²) over the collected set — fine at the walker's element cap.
+pub fn dedup_nested_frames(elements: &mut Vec<Element>) {
+    let drop: Vec<bool> = elements
+        .iter()
+        .map(|a| elements.iter().any(|b| !std::ptr::eq(a, b) && contains(a, b)))
+        .collect();
+    let mut i = 0;
+    elements.retain(|_| {
+        let keep = !drop[i];
+        i += 1;
+        keep
+    });
+}
+
+/// True if `outer`'s frame fully contains `inner`'s, with at least one edge
+/// strictly inside (so identical frames are not "contained").
+fn contains(outer: &Element, inner: &Element) -> bool {
+    let (ox, oy, ow, oh) = outer.frame;
+    let (ix, iy, iw, ih) = inner.frame;
+    ox <= ix
+        && oy <= iy
+        && ox + ow >= ix + iw
+        && oy + oh >= iy + ih
+        && (ox < ix || oy < iy || ox + ow > ix + iw || oy + oh > iy + ih)
+}
+
 /// Assign a keyboard hint to every element.
 ///
 /// The first `single_letter_count` elements receive single-letter hints
@@ -138,5 +171,59 @@ mod tests {
         sort_by_position(&mut elements);
         let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, vec!["first", "second"]);
+    }
+
+    fn framed(id: &str, x: f64, y: f64, w: f64, h: f64) -> Element {
+        Element {
+            id: id.to_string(),
+            frame: (x, y, w, h),
+        }
+    }
+
+    #[test]
+    fn drops_contained_elements_keeps_innermost() {
+        // container (0,0,100,100) contains button (10,10,20,20).
+        let mut elements = vec![
+            framed("container", 0.0, 0.0, 100.0, 100.0),
+            framed("button", 10.0, 10.0, 20.0, 20.0),
+        ];
+        dedup_nested_frames(&mut elements);
+        let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["button"]);
+    }
+
+    #[test]
+    fn keeps_sibling_elements() {
+        let mut elements = vec![
+            framed("left", 0.0, 0.0, 10.0, 10.0),
+            framed("right", 20.0, 0.0, 10.0, 10.0),
+        ];
+        dedup_nested_frames(&mut elements);
+        let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["left", "right"]);
+    }
+
+    #[test]
+    fn keeps_identical_frames() {
+        // Strict containment: identical frames are not "contained".
+        let mut elements = vec![
+            framed("a", 0.0, 0.0, 10.0, 10.0),
+            framed("b", 0.0, 0.0, 10.0, 10.0),
+        ];
+        dedup_nested_frames(&mut elements);
+        let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn keeps_partial_overlap() {
+        // Partial overlap is not containment — both kept.
+        let mut elements = vec![
+            framed("a", 0.0, 0.0, 10.0, 10.0),
+            framed("b", 5.0, 5.0, 10.0, 10.0),
+        ];
+        dedup_nested_frames(&mut elements);
+        let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "b"]);
     }
 }

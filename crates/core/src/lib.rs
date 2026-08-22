@@ -12,6 +12,19 @@ pub struct Element {
     pub frame: (f64, f64, f64, f64),
 }
 
+/// Sort elements in reading order: top-to-bottom, then left-to-right.
+///
+/// The sort key is the frame's top-left origin `(y, x)`, matching how
+/// production keyboard-nav tools (e.g. neru) order hints. `sort_by` is stable,
+/// so elements with identical origins keep their input order deterministically.
+pub fn sort_by_position(elements: &mut [Element]) {
+    elements.sort_by(|a, b| {
+        a.frame.1
+            .total_cmp(&b.frame.1)
+            .then(a.frame.0.total_cmp(&b.frame.0))
+    });
+}
+
 /// Assign a keyboard hint to every element.
 ///
 /// The first `single_letter_count` elements receive single-letter hints
@@ -91,5 +104,35 @@ mod tests {
         // 26 single + 26*26 chains = 702 capacity; 703 overflows.
         let elements: Vec<Element> = (0..703).map(|i| element(&i.to_string())).collect();
         assert!(assign_hints(&elements, 26).is_none());
+    }
+
+    fn positioned(id: &str, x: f64, y: f64) -> Element {
+        Element {
+            id: id.to_string(),
+            frame: (x, y, 10.0, 10.0),
+        }
+    }
+
+    #[test]
+    fn sorts_top_to_bottom_then_left_to_right() {
+        let mut elements = vec![
+            positioned("bottom", 0.0, 100.0),
+            positioned("right", 200.0, 0.0),
+            positioned("top-left", 0.0, 0.0),
+        ];
+        sort_by_position(&mut elements);
+        let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["top-left", "right", "bottom"]);
+    }
+
+    #[test]
+    fn stable_for_identical_origins() {
+        let mut elements = vec![
+            positioned("first", 0.0, 0.0),
+            positioned("second", 0.0, 0.0),
+        ];
+        sort_by_position(&mut elements);
+        let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["first", "second"]);
     }
 }

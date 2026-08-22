@@ -6,22 +6,27 @@
 //! The real AXUIElement walker is macOS-only. On other platforms this falls
 //! back to mock data so the pipeline stays exercisable anywhere.
 
-use hintnav_core::Element;
+use hintnav_core::{sort_by_position, Element};
 
 /// Enumerate on-screen elements.
 ///
 /// On macOS this walks the accessibility tree of the frontmost app. On other
 /// platforms it returns mock data. `debug` prints walker diagnostics to
-/// stderr (macOS only).
+/// stderr (macOS only). Elements are sorted in reading order (top-to-bottom,
+/// left-to-right) so hints are stable and intuitive.
 pub fn enumerate_elements(debug: bool) -> Vec<Element> {
     #[cfg(target_os = "macos")]
     {
-        ax::enumerate(None, debug)
+        let mut elements = ax::enumerate(None, debug);
+        sort_by_position(&mut elements);
+        elements
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = debug;
-        mock_elements()
+        let mut elements = mock_elements();
+        sort_by_position(&mut elements);
+        elements
     }
 }
 

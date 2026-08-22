@@ -7,6 +7,10 @@
 //! Ownership rule: **Rust allocates, Rust frees.** The shell must never free
 //! pointers returned here — it hands the whole [`FfiHintVec`] back to
 //! [`hintnav_hint_vec_free`] when done.
+//!
+//! Threading: must be called on the main thread. AXUIElement is not
+//! thread-safe; calling from a background queue can hang or return
+//! `kAXErrorCannotComplete`.
 
 use std::ffi::{c_char, CString};
 
@@ -39,9 +43,12 @@ pub struct FfiHintVec {
 
 /// Enumerate → dedup → sort → assign hints, returned as a C-visible vec.
 ///
-/// `pid`: `-1` = None (frontmost app), else `Some(pid)`. Returns an empty vec
-/// (`ptr` null, `len` 0) when there are more elements than the hint alphabet
-/// can cover.
+/// `pid`: `-1` = None (frontmost app), else `Some(pid)`.
+///
+/// Return distinguishes two empty cases so the shell can react differently:
+/// - `len == 0` (ptr null): no elements found (nothing actionable on screen).
+/// - `len == usize::MAX` (ptr null): more elements than the hint alphabet can
+///   cover — the caller should refine the view and retry.
 #[no_mangle]
 pub extern "C" fn hintnav_enumerate_hints(
     pid: i32,
@@ -58,8 +65,8 @@ pub extern "C" fn hintnav_enumerate_hints(
             FfiHintVec { ptr, len, cap }
         }
         None => {
-            eprintln!("[ffi] more elements than hint alphabet can cover; returning empty");
-            empty_vec()
+            eprintln!("[ffi] more elements than hint alphabet can cover; returning overflow sentinel");
+            overflow_vec()
         }
     }
 }
@@ -70,7 +77,9 @@ pub extern "C" fn hintnav_enumerate_hints(
 ///
 /// `v` must be exactly what [`hintnav_enumerate_hints`] returned (or a
 /// zeroed/empty vec). Each element's `id`/`hint` CStrings are dropped, then
-/// the backing array is freed. Double-free or freeing a foreign vec is UB.
+/// the backing array is freed. Do NOT call this twice on the same vec, and do
+/// NOT free a vec you did not receive from [`hintnav_enumerate_hints`] — both
+/// are UB.
 #[no_mangle]
 pub unsafe extern "C" fn hintnav_hint_vec_free(v: FfiHintVec) {
     if v.ptr.is_null() {
@@ -116,11 +125,12 @@ fn pid_to_option(pid: i32) -> Option<i32> {
     }
 }
 
-/// The empty-vec sentinel for the overflow case.
-fn empty_vec() -> FfiHintVec {
+/// The overflow sentinel: `len == usize::MAX` signals "too many elements",
+/// distinct from the empty case (`len == 0`).
+fn overflow_vec() -> FfiHintVec {
     FfiHintVec {
         ptr: std::ptr::null_mut(),
-        len: 0,
+        len: usize::MAX,
         cap: 0,
     }
 }
@@ -138,10 +148,10 @@ mod tests {
     }
 
     #[test]
-    fn empty_vec_is_null() {
-        let v = empty_vec();
+    fn overflow_sentinel_is_distinct_from_empty() {
+        let v = overflow_vec();
         assert!(v.ptr.is_null());
-        assert_eq!(v.len, 0);
+        assert_eq!(v.len, usize::MAX);
         assert_eq!(v.cap, 0);
     }
 
@@ -188,7 +198,7 @@ mod tests {
     #[test]
     fn free_is_null_safe() {
         unsafe {
-            hintnav_hint_vec_free(empty_vec());
+            hintnav_hint_vec_free(overflow_vec());
         }
     }
 

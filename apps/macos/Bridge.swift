@@ -20,7 +20,9 @@ func enumerateHints(pid: Int32, singleLetterCount: UInt, debug: Bool) -> [Hintna
     var vec = hintnav_enumerate_hints(pid, singleLetterCount, debug)
     defer { hintnav_hint_vec_free(vec) }
 
-    guard vec.len > 0, let base = vec.ptr else { return [] }
+    // Two empty cases (both ptr null): len == 0 → nothing actionable;
+    // len == UInt.max → too many elements, caller should refine and retry.
+    guard vec.len > 0, vec.len != UInt.max, let base = vec.ptr else { return [] }
 
     let buffer = UnsafeMutableBufferPointer(start: base, count: vec.len)
     return buffer.map { raw in

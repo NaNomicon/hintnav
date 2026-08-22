@@ -6,7 +6,11 @@
 //! The real AXUIElement walker is macOS-only. On other platforms this falls
 //! back to mock data so the pipeline stays exercisable anywhere.
 
-use hintnav_core::Element;
+use hintnav_core::{assign_hints, dedup_nested_frames, sort_by_position, Element};
+
+/// C ABI bridge for the Swift/AppKit shell. Not cfg-gated so it compiles and
+/// tests on Linux via the mock path.
+pub mod ffi;
 
 /// Error from [`activate`].
 #[derive(Debug)]
@@ -82,6 +86,23 @@ pub fn enumerate_elements(pid: Option<i32>, debug: bool) -> Vec<Element> {
         let _ = (pid, debug);
         mock_elements()
     }
+}
+
+/// Enumerate → dedup → sort → assign hints. Returns `None` if more elements
+/// than the hint alphabet can cover (26 single letters + 26² chains = 702).
+///
+/// Single source of truth for the pipeline: the CLI and the FFI bridge both
+/// call this, so hint assignment can't drift between them.
+pub fn enumerate_hints(
+    pid: Option<i32>,
+    single_letter_count: usize,
+    debug: bool,
+) -> Option<Vec<(Element, String)>> {
+    let mut elements = enumerate_elements(pid, debug);
+    dedup_nested_frames(&mut elements);
+    sort_by_position(&mut elements);
+    let hints = assign_hints(&elements, single_letter_count)?;
+    Some(elements.into_iter().zip(hints).collect())
 }
 
 #[cfg(not(target_os = "macos"))]

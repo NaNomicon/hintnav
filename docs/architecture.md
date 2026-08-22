@@ -9,7 +9,20 @@ backends, wrapped in a native app shell.
 |----------|---------------------|-------------------------------------------------------|
 | Core     | `crates/core/`       | Element model, hint assignment. No platform code.     |
 | Backend  | `crates/macos/`      | Enumerate on-screen elements (AXUIElement on macOS). |
+| FFI      | `crates/macos/src/ffi.rs` | C ABI bridge exposing the pipeline to the shell. |
 | Shell    | `apps/macos/`        | Overlay window, global hotkeys, calls into core.      |
+
+## FFI bridge
+
+`crates/macos/src/ffi.rs` exposes the enumerate → hint pipeline as a C ABI
+(`#[no_mangle] extern "C"`) so the Swift/AppKit shell can call it. Rust is
+compiled as a staticlib (`libhintnav_macos.a`); the shell links it and calls
+`hintnav_enumerate_hints` / `hintnav_hint_vec_free`.
+
+Ownership: **Rust allocates, Rust frees.** The shell reads the returned
+`HintnavHintVec` and hands it back to `hintnav_hint_vec_free`; it never frees
+the pointers itself. The C declarations live in `apps/macos/HintnavBridge.h`;
+`apps/macos/Bridge.swift` is the reference contract for the step-2 shell.
 
 ## macOS backend
 

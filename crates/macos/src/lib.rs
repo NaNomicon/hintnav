@@ -312,7 +312,16 @@ mod ax {
 
     fn to_element(el: &AXUIElement) -> Option<Element> {
         let frame = el.frame().ok()?;
-        if frame.size.width < 1.0 || frame.size.height < 1.0 {
+        // Reject non-finite or degenerate frames. AX frames are normally
+        // finite, but a NaN origin would poison the reading-order sort
+        // (total_cmp sorts NaN last) and a zero-size frame is not visible.
+        if !frame.origin.x.is_finite()
+            || !frame.origin.y.is_finite()
+            || !frame.size.width.is_finite()
+            || !frame.size.height.is_finite()
+            || frame.size.width < 1.0
+            || frame.size.height < 1.0
+        {
             return None;
         }
         if !is_actionable(el) {

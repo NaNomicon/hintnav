@@ -345,14 +345,20 @@ mod ax {
     }
 
     /// Activate a hinted element: re-walk, match by id+frame, then perform the
-    /// element's press-like action. AXPress is the generic "activate this
-    /// control" action; AXRaise is window-only and only used as a last resort.
+    /// element's press-like action.
+    ///
+    /// The action set mirrors `has_press_action` (AXPress, AXConfirm, AXOpen,
+    /// AXPick, AXIncrement, AXDecrement) so any element that got a hint during
+    /// enumeration is activatable — a mismatch here would hint elements that
+    /// then fail with ActionUnsupported. AXRaise is window-only, tried last.
     ///
     /// Gotcha: AXUIElementPerformAction returns kAXErrorSuccess even when the
     /// element does not advertise the action (silent no-op), so we gate on
     /// action_names() first. kAXErrorCannotComplete does NOT mean failure
     /// (Apple header: apps do modal processing in action callbacks and may
-    /// exceed the messaging timeout) — retry once.
+    /// exceed the messaging timeout), but the action may already have run, so
+    /// we only retry idempotent actions (AXRaise, AXIncrement, AXDecrement).
+    /// Retrying AXPress on a submit/delete button would double-fire.
     pub fn activate(
         pid: Option<i32>,
         id: &str,
@@ -364,24 +370,32 @@ mod ax {
             .action_names()
             .map_err(|e| ActivateError::Failed(e.to_string()))?;
         let has = |s: &str| names.iter().any(|n| n.to_string() == s);
-        let action = if has("AXPress") {
-            "AXPress"
-        } else if has("AXRaise") {
-            "AXRaise"
-        } else {
-            return Err(ActivateError::ActionUnsupported);
-        };
+        // Priority order mirrors has_press_action; AXRaise is the window-only
+        // last resort.
+        const PRESS_ACTIONS: [&str; 6] = [
+            "AXPress", "AXConfirm", "AXOpen", "AXPick", "AXIncrement", "AXDecrement",
+        ];
+        let action = PRESS_ACTIONS
+            .iter()
+            .copied()
+            .find(|a| has(a))
+            .or_else(|| has("AXRaise").then_some("AXRaise"))
+            .ok_or(ActivateError::ActionUnsupported)?;
+        // Only these are safe to retry on CannotComplete: they are idempotent
+        // (raise an already-raised window, step a slider). AXPress/Confirm/Open
+        // may have already executed, so a retry could double-fire.
+        let retryable = matches!(action, "AXRaise" | "AXIncrement" | "AXDecrement");
         let cf = CFString::new(action);
         match el.perform_action(&cf) {
             Ok(()) => Ok(()),
-            Err(Error::Ax(code)) if code == kAXErrorCannotComplete => el
+            Err(Error::Ax(code)) if code == kAXErrorCannotComplete && retryable => el
                 .perform_action(&cf)
                 .map_err(|e| ActivateError::Failed(e.to_string())),
             Err(e) => Err(ActivateError::Failed(e.to_string())),
         }
     }
 
-    /// Interactive AX roles that get keyboard hints. Containers (AXGroup,
+    /// Interactive AX roles that get keyboard hints.
     /// AXScrollArea, AXWindow, AXStaticText, ...) are excluded — they have no
     /// action and would crowd out real targets. Mirrors BitFun's allowlist.
     fn is_actionable(el: &AXUIElement) -> bool {

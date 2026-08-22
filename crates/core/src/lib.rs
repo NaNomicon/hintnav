@@ -31,12 +31,19 @@ pub fn sort_by_position(elements: &mut [Element]) {
 
 /// Drop elements whose frame fully contains another element's frame.
 ///
-/// Nested actionable elements (a button inside a container inside a scroll
-/// area) would otherwise each get a hint on the same spot. Keep the innermost
-/// element and drop the containers. Strict containment (at least one edge
-/// differs) so identical frames are both kept.
+/// Nested actionable elements (a button inside a table row, a link inside a
+/// clickable div) would otherwise each get a hint on the same spot. Keep the
+/// innermost element and drop the containers. Strict containment (at least
+/// one edge differs) so identical frames are both kept.
 ///
-/// O(n²) over the collected set — fine at the walker's element cap.
+/// Known tradeoffs (geometric, not semantic — core has no role info):
+/// - Identical frames both survive → two hints on the same spot. Rare in
+///   native apps; both stay keyboard-reachable, just visually stacked.
+/// - The outer element is always dropped, even when it has its own action
+///   (e.g. a table row that selects vs a button inside it that deletes).
+///   Acceptable for now; revisit if row/tab targeting matters.
+///
+/// O(n²) over the collected set — fine at the walker's 2000-element cap.
 pub fn dedup_nested_frames(elements: &mut Vec<Element>) {
     let drop: Vec<bool> = elements
         .iter()

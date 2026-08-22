@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p hintnav-core
+      - run: cargo clippy --all-targets -- -D warnings
+
+  # The macOS backend is cfg(target_os = "macos")-gated, so the Linux job
+  # never compiles it. cargo check (no linking) needs no macOS SDK, so this
+  # catches macOS-only compile errors cheaply. See PR #21: a missing import
+  # passed Linux CI and only failed on aarch64-apple-darwin.
+  macos-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - run: cargo check --target aarch64-apple-darwin -p hintnav-macos
+      - run: cargo clippy --target aarch64-apple-darwin -p hintnav-macos -- -D warnings

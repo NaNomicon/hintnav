@@ -6,27 +6,23 @@
 //! The real AXUIElement walker is macOS-only. On other platforms this falls
 //! back to mock data so the pipeline stays exercisable anywhere.
 
-use hintnav_core::{sort_by_position, Element};
+use hintnav_core::Element;
 
 /// Enumerate on-screen elements.
 ///
 /// On macOS this walks the accessibility tree of the frontmost app. On other
 /// platforms it returns mock data. `debug` prints walker diagnostics to
-/// stderr (macOS only). Elements are sorted in reading order (top-to-bottom,
-/// left-to-right) so hints are stable and intuitive.
+/// stderr (macOS only). Elements are returned in AX tree order; callers sort
+/// for presentation (see `sort_by_position` in the core crate).
 pub fn enumerate_elements(debug: bool) -> Vec<Element> {
     #[cfg(target_os = "macos")]
     {
-        let mut elements = ax::enumerate(None, debug);
-        sort_by_position(&mut elements);
-        elements
+        ax::enumerate(None, debug)
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = debug;
-        let mut elements = mock_elements();
-        sort_by_position(&mut elements);
-        elements
+        mock_elements()
     }
 }
 
@@ -315,6 +311,8 @@ mod ax {
         // Reject non-finite or degenerate frames. AX frames are normally
         // finite, but a NaN origin would poison the reading-order sort
         // (total_cmp sorts NaN last) and a zero-size frame is not visible.
+        // ponytail: validation lives here (macOS only); the mock path is
+        // hardcoded-finite. Share it if a second backend lands.
         if !frame.origin.x.is_finite()
             || !frame.origin.y.is_finite()
             || !frame.size.width.is_finite()

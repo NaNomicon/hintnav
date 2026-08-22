@@ -17,6 +17,10 @@ pub struct Element {
 /// The sort key is the frame's top-left origin `(y, x)`, matching how
 /// production keyboard-nav tools (e.g. neru) order hints. `sort_by` is stable,
 /// so elements with identical origins keep their input order deterministically.
+///
+/// ponytail: (y,x) is a readability heuristic, not a hint-stability guarantee —
+/// hints shift when elements appear/disappear or the page scrolls. The hotkey
+/// flow must freeze hints after enumeration (snapshot model), not re-sort.
 pub fn sort_by_position(elements: &mut [Element]) {
     elements.sort_by(|a, b| {
         a.frame.1

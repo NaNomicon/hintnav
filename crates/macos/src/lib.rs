@@ -13,7 +13,8 @@ use hintnav_core::Element;
 pub enum ActivateError {
     /// No element matched the id+frame.
     NotFound,
-    /// The element exposes no press-like action (AXPress/AXRaise).
+    /// The element exposes no press-like action (AXPress/AXConfirm/AXOpen/
+    /// AXPick/AXIncrement/AXDecrement/AXRaise).
     ActionUnsupported,
     /// The AX call failed (e.g. stale element, messaging timeout).
     Failed(String),
@@ -344,8 +345,11 @@ mod ax {
         // could win the nearest-center pick and then fail the action gate.
         if is_actionable(el) && element_id(el) == id {
             if let Ok(frame) = el.frame() {
+                // No degenerate-frame guard here (unlike to_element): a
+                // zero-size frame's center is its origin, which loses the
+                // nearest-center competition against a real target. Benign.
                 let d = dist2(frame_center((frame.origin.x, frame.origin.y, frame.size.width, frame.size.height)), target);
-                if best.as_ref().map_or(true, |(_, bd)| d < *bd) {
+                if best.as_ref().is_none_or(|(_, bd)| d < *bd) {
                     *best = Some((el.clone(), d));
                 }
             }
@@ -528,12 +532,13 @@ mod ax {
     fn element_id(el: &AXUIElement) -> String {
         // Role is a weak discriminator (hundreds of "AXButton"), so try it
         // last. identifier/title/description are far more specific.
-        for attr in [el.identifier(), el.title(), el.description(), el.role()] {
-            if let Ok(v) = attr {
-                let s = v.to_string();
-                if !s.is_empty() {
-                    return s;
-                }
+        for v in [el.identifier(), el.title(), el.description(), el.role()]
+            .into_iter()
+            .flatten()
+        {
+            let s = v.to_string();
+            if !s.is_empty() {
+                return s;
             }
         }
         "unknown".to_string()

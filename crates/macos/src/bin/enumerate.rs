@@ -8,9 +8,13 @@ use hintnav_core::{assign_hints, dedup_nested_frames, sort_by_position};
 fn main() {
     let debug = std::env::args().any(|a| a == "--debug");
     let activate_id = std::env::args().position(|a| a == "--activate").map(|i| {
-        std::env::args()
-            .nth(i + 1)
-            .expect("--activate requires an element id")
+        match std::env::args().nth(i + 1) {
+            Some(v) => v,
+            None => {
+                eprintln!("--activate requires an element id");
+                std::process::exit(2);
+            }
+        }
     });
 
     #[cfg(target_os = "macos")]

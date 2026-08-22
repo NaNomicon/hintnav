@@ -26,3 +26,4 @@ jobs:
         with:
           targets: aarch64-apple-darwin
       - run: cargo check --target aarch64-apple-darwin -p hintnav-macos
+      - run: cargo clippy --target aarch64-apple-darwin -p hintnav-macos -- -D warnings

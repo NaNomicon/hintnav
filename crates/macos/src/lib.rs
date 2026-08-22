@@ -30,6 +30,21 @@ impl std::fmt::Display for ActivateError {
 }
 
 impl std::error::Error for ActivateError {}
+/// Frontmost app pid, if any. macOS only; returns `None` elsewhere.
+///
+/// Lets a caller capture the pid once and pass it to both [`enumerate_elements`]
+/// and [`activate`] so both target the same app, instead of each re-resolving
+/// the frontmost app (which can drift if focus changes between calls).
+pub fn frontmost_pid() -> Option<i32> {
+    #[cfg(target_os = "macos")]
+    {
+        ax::frontmost_pid(false)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
 
 /// Activate a hinted element by id+frame.
 ///
@@ -51,18 +66,19 @@ pub fn activate(pid: Option<i32>, id: &str, frame: (f64, f64, f64, f64), debug: 
 
 /// Enumerate on-screen elements.
 ///
-/// On macOS this walks the accessibility tree of the frontmost app. On other
-/// platforms it returns mock data. `debug` prints walker diagnostics to
-/// stderr (macOS only). Elements are returned in AX tree order; callers sort
-/// for presentation (see `sort_by_position` in the core crate).
-pub fn enumerate_elements(debug: bool) -> Vec<Element> {
+/// On macOS this walks the accessibility tree of `pid`
+/// when `pid` is `None`). On other platforms it returns mock data. `debug`
+/// prints walker diagnostics to stderr (macOS only). Elements are returned in
+/// AX tree order; callers sort for presentation (see `sort_by_position` in the
+/// core crate).
+pub fn enumerate_elements(pid: Option<i32>, debug: bool) -> Vec<Element> {
     #[cfg(target_os = "macos")]
     {
-        ax::enumerate(None, debug)
+        ax::enumerate(pid, debug)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = debug;
+        let _ = (pid, debug);
         mock_elements()
     }
 }
@@ -168,7 +184,7 @@ mod ax {
     /// (0). Desktop/background windows have negative layers, menu bar has a
     /// positive layer. Exclude our own pid (the future overlay window will
     /// also be layer 0).
-    fn frontmost_pid(debug: bool) -> Option<i32> {
+    pub fn frontmost_pid(debug: bool) -> Option<i32> {
         let windows = create_window_list(
             kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
             0,

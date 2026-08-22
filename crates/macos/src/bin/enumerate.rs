@@ -19,7 +19,12 @@ fn main() {
         println!("accessibility trusted: {trusted}");
     }
 
-    let mut elements = hintnav_macos::enumerate_elements(debug);
+    // Capture the frontmost pid once and pass it to both enumerate and
+    // activate so they target the same app. Re-resolving frontmost in each
+    // call can drift if focus changes between them (e.g. the terminal stealing
+    // focus while the user reads the hint list).
+    let pid = hintnav_macos::frontmost_pid();
+    let mut elements = hintnav_macos::enumerate_elements(pid, debug);
     println!("elements found: {}", elements.len());
 
     // Drop nested containers so a button inside a container doesn't get two
@@ -36,12 +41,9 @@ fn main() {
     }
 
     if let Some(id) = activate_id {
-        // The CLI walked the frontmost app but never captured its pid; pass
-        // None so activate() re-resolves the frontmost app and re-walks to
-        // match the element by id+frame.
         let target = elements.iter().find(|e| e.id == id);
         match target {
-            Some(e) => match hintnav_macos::activate(None, &e.id, e.frame, debug) {
+            Some(e) => match hintnav_macos::activate(pid, &e.id, e.frame, debug) {
                 Ok(()) => println!("activated: {id}"),
                 Err(err) => {
                     eprintln!("activation failed: {err}");

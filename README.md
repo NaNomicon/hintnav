@@ -25,17 +25,20 @@ hintnav
 - **Per-OS backends** — enumerate on-screen elements and feed them to the
   core. macOS ships first; Windows and Linux come later.
 - **App shell** — the native UI layer (overlay window, global hotkeys) that
-  calls into the Rust core.
+  calls into the Rust core via the FFI bridge.
 
 ## Status
 
 macOS is the first supported platform. The core and macOS backend are
-functional — the backend enumerates real on-screen elements via AXUIElement.
-The Swift/AppKit shell is a placeholder.
+functional — the backend enumerates real on-screen elements via AXUIElement,
+assigns hints, and can activate an element by id. The Swift/AppKit shell is a
+placeholder; the FFI bridge it will call is in place.
 
 ## Known limitations
 
-- CLI-only: no overlay window or hint activation yet.
+- CLI-only: no overlay window yet. The CLI can enumerate, assign hints, and
+  activate an element by id (`--activate <id>`); the FFI bridge exposes the
+  enumerate → hint pipeline as a C ABI for the Swift shell.
 - Chromium/Electron apps (Chrome, VS Code, Arc, Slack, Discord) build their
   accessibility tree asynchronously; the first enumeration after launch may be
   partial.

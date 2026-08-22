@@ -317,7 +317,11 @@ mod ax {
             return;
         }
         let _ = el.set_messaging_timeout(TIMEOUT_SECS);
-        if element_id(el) == id {
+        // Match only actionable elements, mirroring `to_element` during
+        // enumeration. Without this, a non-actionable container sharing the
+        // element's id (e.g. an AXGroup titled "Submit" wrapping the button)
+        // could win the nearest-center pick and then fail the action gate.
+        if is_actionable(el) && element_id(el) == id {
             if let Ok(frame) = el.frame() {
                 let d = dist2(frame_center((frame.origin.x, frame.origin.y, frame.size.width, frame.size.height)), target);
                 if best.as_ref().map_or(true, |(_, bd)| d < *bd) {

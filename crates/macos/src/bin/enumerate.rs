@@ -7,6 +7,11 @@ use hintnav_core::{assign_hints, dedup_nested_frames, sort_by_position};
 
 fn main() {
     let debug = std::env::args().any(|a| a == "--debug");
+    let activate_id = std::env::args().position(|a| a == "--activate").map(|i| {
+        std::env::args()
+            .nth(i + 1)
+            .expect("--activate requires an element id")
+    });
 
     #[cfg(target_os = "macos")]
     if debug {
@@ -28,5 +33,25 @@ fn main() {
 
     for (element, hint) in elements.iter().zip(hints) {
         println!("{hint:>4}  {:?}  {}", element.frame, element.id);
+    }
+
+    if let Some(id) = activate_id {
+        // The CLI walked the frontmost app but never captured its pid; pass
+        // None so activate() re-resolves the frontmost app and re-walks to
+        // match the element by id+frame.
+        let target = elements.iter().find(|e| e.id == id);
+        match target {
+            Some(e) => match hintnav_macos::activate(None, &e.id, e.frame, debug) {
+                Ok(()) => println!("activated: {id}"),
+                Err(err) => {
+                    eprintln!("activation failed: {err}");
+                    std::process::exit(1);
+                }
+            },
+            None => {
+                eprintln!("no element with id: {id}");
+                std::process::exit(1);
+            }
+        }
     }
 }

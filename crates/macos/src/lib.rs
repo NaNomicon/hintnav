@@ -8,6 +8,47 @@
 
 use hintnav_core::Element;
 
+/// Error from [`activate`].
+#[derive(Debug)]
+pub enum ActivateError {
+    /// No element matched the id+frame.
+    NotFound,
+    /// The element exposes no press-like action (AXPress/AXRaise).
+    ActionUnsupported,
+    /// The AX call failed (e.g. stale element, messaging timeout).
+    Failed(String),
+}
+
+impl std::fmt::Display for ActivateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ActivateError::NotFound => write!(f, "no element matched id+frame"),
+            ActivateError::ActionUnsupported => write!(f, "element has no press-like action"),
+            ActivateError::Failed(e) => write!(f, "activation failed: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ActivateError {}
+
+/// Activate a hinted element by id+frame.
+///
+/// On macOS this re-walks the accessibility tree of `pid`, matches the element
+/// by id (nearest frame center on collision), and performs its press-like
+/// action. On other platforms it returns [`ActivateError::NotFound`] (no real
+/// AX session).
+pub fn activate(pid: Option<i32>, id: &str, frame: (f64, f64, f64, f64), debug: bool) -> Result<(), ActivateError> {
+    #[cfg(target_os = "macos")]
+    {
+        ax::activate(pid, id, frame, debug)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (pid, id, frame, debug);
+        Err(ActivateError::NotFound)
+    }
+}
+
 /// Enumerate on-screen elements.
 ///
 /// On macOS this walks the accessibility tree of the frontmost app. On other
@@ -56,7 +97,8 @@ fn mock_elements() -> Vec<Element> {
 /// Real AXUIElement walker. macOS only.
 #[cfg(target_os = "macos")]
 mod ax {
-    use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes};
+    use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes, Error};
+    use accessibility_sys::kAXErrorCannotComplete;
     use core_foundation::{
         base::{CFType, TCFType},
         boolean::CFBoolean,
@@ -175,7 +217,19 @@ mod ax {
         // At the app root, macOS puts windows in AXChildren only when the app
         // is frontmost; AXWindows returns them regardless of focus. Union both
         // so backgrounded apps still enumerate.
-        let children = if depth == 0 {
+        let children = children_of(el, depth, debug);
+        for child in children {
+            walk(&child, depth + 1, debug, out);
+        }
+    }
+
+    /// Collect an element's AX children.
+    /// windows in AXChildren only when the app is frontmost; AXWindows returns
+    /// them regardless of focus. Union both so backgrounded apps still
+    /// enumerate. Dedup by identity (AXUIElement is a CF object; `==` is
+    /// pointer equality).
+    fn children_of(el: &AXUIElement, depth: usize, debug: bool) -> Vec<AXUIElement> {
+        if depth == 0 {
             let mut seen: Vec<AXUIElement> = Vec::new();
             let mut all: Vec<AXUIElement> = Vec::new();
             match el.attribute(&AXAttribute::children()) {
@@ -221,9 +275,104 @@ mod ax {
                     Vec::new()
                 }
             }
+        }
+    }
+
+    /// Re-walk the tree and return the element whose id matches `id`, picking
+    /// the one nearest `frame`'s center when ids collide (e.g. hundreds of
+    /// "AXButton"). Activation re-walks rather than caching the AXUIElement
+    /// from enumeration: the handle can go stale between hint assignment and
+    /// activation, and re-walking by id+frame is the production pattern
+    /// (pi-computer-use `refindElement`).
+    fn find_matching(
+        pid: Option<i32>,
+        id: &str,
+        frame: (f64, f64, f64, f64),
+        debug: bool,
+    ) -> Option<AXUIElement> {
+        let root = match pid {
+            Some(pid) => AXUIElement::application(pid),
+            None => focused_app(debug),
         };
-        for child in children {
-            walk(&child, depth + 1, debug, out);
+        let _ = root.set_messaging_timeout(TIMEOUT_SECS);
+        enable_chromium_accessibility(&root);
+        std::thread::sleep(std::time::Duration::from_millis(CHROMIUM_SETTLE_MS));
+
+        let target = frame_center(frame);
+        let mut best: Option<(AXUIElement, f64)> = None;
+        walk_match(&root, 0, id, target, debug, &mut best);
+        best.map(|(el, _)| el)
+    }
+
+    fn walk_match(
+        el: &AXUIElement,
+        depth: usize,
+        id: &str,
+        target: (f64, f64),
+        debug: bool,
+        best: &mut Option<(AXUIElement, f64)>,
+    ) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        let _ = el.set_messaging_timeout(TIMEOUT_SECS);
+        if element_id(el) == id {
+            if let Ok(frame) = el.frame() {
+                let d = dist2(frame_center((frame.origin.x, frame.origin.y, frame.size.width, frame.size.height)), target);
+                if best.as_ref().map_or(true, |(_, bd)| d < *bd) {
+                    *best = Some((el.clone(), d));
+                }
+            }
+        }
+        for child in children_of(el, depth, debug) {
+            walk_match(&child, depth + 1, id, target, debug, best);
+        }
+    }
+
+    fn frame_center((x, y, w, h): (f64, f64, f64, f64)) -> (f64, f64) {
+        (x + w / 2.0, y + h / 2.0)
+    }
+
+    fn dist2(a: (f64, f64), b: (f64, f64)) -> f64 {
+        let dx = a.0 - b.0;
+        let dy = a.1 - b.1;
+        dx * dx + dy * dy
+    }
+
+    /// Activate a hinted element: re-walk, match by id+frame, then perform the
+    /// element's press-like action. AXPress is the generic "activate this
+    /// control" action; AXRaise is window-only and only used as a last resort.
+    ///
+    /// Gotcha: AXUIElementPerformAction returns kAXErrorSuccess even when the
+    /// element does not advertise the action (silent no-op), so we gate on
+    /// action_names() first. kAXErrorCannotComplete does NOT mean failure
+    /// (Apple header: apps do modal processing in action callbacks and may
+    /// exceed the messaging timeout) — retry once.
+    pub fn activate(
+        pid: Option<i32>,
+        id: &str,
+        frame: (f64, f64, f64, f64),
+        debug: bool,
+    ) -> Result<(), ActivateError> {
+        let el = find_matching(pid, id, frame, debug).ok_or(ActivateError::NotFound)?;
+        let names = el
+            .action_names()
+            .map_err(|e| ActivateError::Failed(e.to_string()))?;
+        let has = |s: &str| names.iter().any(|n| n.to_string() == s);
+        let action = if has("AXPress") {
+            "AXPress"
+        } else if has("AXRaise") {
+            "AXRaise"
+        } else {
+            return Err(ActivateError::ActionUnsupported);
+        };
+        let cf = CFString::new(action);
+        match el.perform_action(&cf) {
+            Ok(()) => Ok(()),
+            Err(Error::Ax(code)) if code == kAXErrorCannotComplete => el
+                .perform_action(&cf)
+                .map_err(|e| ActivateError::Failed(e.to_string())),
+            Err(e) => Err(ActivateError::Failed(e.to_string())),
         }
     }
 

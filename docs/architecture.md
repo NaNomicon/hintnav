@@ -17,6 +17,8 @@ backends, wrapped in a native app shell.
   excluding our own pid).
 - Bounded AX tree walk: depth 25, 2000 elements, 2s per-element messaging
   timeout.
+- Walk filters to actionable elements (interactive AX roles + press-action
+  fallback); containers excluded.
 - `AXChildren` + `AXWindows` union at the app root so backgrounded apps
   enumerate.
 - `AXManualAccessibility` set on the app root so Chromium/Electron build their

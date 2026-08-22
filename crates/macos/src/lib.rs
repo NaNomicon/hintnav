@@ -97,6 +97,7 @@ fn mock_elements() -> Vec<Element> {
 /// Real AXUIElement walker. macOS only.
 #[cfg(target_os = "macos")]
 mod ax {
+    use crate::ActivateError;
     use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes, Error};
     use accessibility_sys::kAXErrorCannotComplete;
     use core_foundation::{

@@ -1,0 +1,51 @@
+# hintnav
+
+Keyboard-driven UI navigation. Press a key, jump to any on-screen element —
+no mouse needed.
+
+## What it is
+
+hintnav assigns short keyboard hints to on-screen elements. Type the hint and
+the app activates that element, letting you drive any UI entirely from the
+keyboard.
+
+## Architecture
+
+Cross-platform by design: a platform-agnostic Rust core plus per-OS backends.
+
+```
+hintnav
+├── crates/core/    Platform-agnostic core (hint assignment, element model)
+├── crates/macos/   macOS Accessibility (AXUIElement) backend
+└── apps/macos/     Swift/AppKit shell (overlay window + global hotkeys)
+```
+
+- **Rust core** — the shared logic: element model, hint assignment. No
+  platform-specific code.
+- **Per-OS backends** — enumerate on-screen elements and feed them to the
+  core. macOS ships first; Windows and Linux come later.
+- **App shell** — the native UI layer (overlay window, global hotkeys) that
+  calls into the Rust core.
+
+## Status
+
+macOS is the first supported platform. The core and macOS backend are
+functional — the backend enumerates real on-screen elements via AXUIElement.
+The Swift/AppKit shell is a placeholder.
+
+## Known limitations
+
+- CLI-only: no overlay window or hint activation yet.
+- Chromium/Electron apps (Chrome, VS Code, Arc, Slack, Discord) build their
+  accessibility tree asynchronously; the first enumeration after launch may be
+  partial.
+- System UI (menu bar, Spotlight, file dialogs) is not enumerated — only the
+  frontmost app's window tree.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
+
+## Donations
+
+Support development via [GitHub Sponsors](https://github.com/sponsors).

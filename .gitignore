@@ -1,0 +1,16 @@
+# Rust build artifacts
+/target
+
+# Agent tooling
+.agents/
+.claude/
+skills-lock.json
+
+# macOS
+.DS_Store
+
+# Editor / OS noise
+*.swp
+*~
+.idea/
+.vscode/

@@ -233,4 +233,18 @@ mod tests {
         let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, vec!["a", "b"]);
     }
+
+    #[test]
+    fn drops_multi_level_nested_frames() {
+        // Transitive containment: outer > middle > inner. All-pairs scan must
+        // drop both outer and middle, keeping only the innermost.
+        let mut elements = vec![
+            framed("outer", 0.0, 0.0, 100.0, 100.0),
+            framed("middle", 10.0, 10.0, 80.0, 80.0),
+            framed("inner", 20.0, 20.0, 20.0, 20.0),
+        ];
+        dedup_nested_frames(&mut elements);
+        let ids: Vec<&str> = elements.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["inner"]);
+    }
 }

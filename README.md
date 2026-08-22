@@ -48,4 +48,4 @@ GPL-3.0. See [LICENSE](LICENSE).
 
 ## Donations
 
-Support development via [GitHub Sponsors](https://github.com/sponsors).
+Support development via [GitHub Sponsors](https://github.com/sponsors/NaNomicon).

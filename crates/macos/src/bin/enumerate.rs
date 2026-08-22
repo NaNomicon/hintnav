@@ -28,9 +28,9 @@ fn main() {
     let pid = hintnav_macos::frontmost_pid();
     let hinted = hintnav_macos::enumerate_hints(pid, 26, debug)
         .expect("more elements than the hint alphabet can cover");
-    // Count is post-dedup (enumerate_hints drops nested containers before
-    // sorting/assigning), so it can be lower than the raw AX element count.
-    println!("elements found: {}", hinted.len());
+    // Post-dedup count: enumerate_hints drops nested containers before
+    // sorting/assigning, so this can be lower than the raw AX element count.
+    println!("hints assigned: {}", hinted.len());
 
     for (element, hint) in &hinted {
         println!("{hint:>4}  {:?}  {}", element.frame, element.id);

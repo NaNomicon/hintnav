@@ -226,9 +226,91 @@ mod ax {
         }
     }
 
+    /// Interactive AX roles that get keyboard hints. Containers (AXGroup,
+    /// AXScrollArea, AXWindow, AXStaticText, ...) are excluded — they have no
+    /// action and would crowd out real targets. Mirrors BitFun's allowlist.
+    fn is_actionable(el: &AXUIElement) -> bool {
+        // Skip explicitly-disabled controls (e.g. a greyed-out button).
+        if let Ok(enabled) = el.enabled() {
+            if !bool::from(enabled) {
+                return false;
+            }
+        }
+        match el.role().ok().map(|r| r.to_string()).as_deref() {
+            Some(role) => is_actionable_role(role),
+            // Fallback: Chromium/Electron expose clickable `<div onclick>` /
+            // `<img>` without ARIA roles as AXGroup/AXImage that still carry a
+            // press action. Catch those by action, not role.
+            // ponytail: extra AX IPC per excluded element; gate on title
+            // presence if walk latency ever matters.
+            None => has_press_action(el),
+        }
+    }
+
+    /// Pure role-allowlist check, extracted so it is unit-testable without a
+    /// macOS AX session.
+    fn is_actionable_role(role: &str) -> bool {
+        matches!(
+            role,
+            "AXButton" | "AXMenuButton" | "AXPopUpButton" | "AXCheckBox"
+                | "AXRadioButton" | "AXSwitch" | "AXToggle" | "AXTextField"
+                | "AXSecureTextField" | "AXSearchField" | "AXTextArea"
+                | "AXComboBox" | "AXLink" | "AXTab" | "AXSlider"
+                | "AXIncrementor" | "AXStepper" | "AXMenuItem"
+                | "AXMenuBarItem" | "AXDisclosureTriangle" | "AXRow"
+                | "AXOutlineRow"
+        )
+    }
+
+    /// True if the element exposes any of the press-like AX actions. Mirrors
+    /// BitFun's action set; AXShowMenu is excluded (menu items are already
+    /// hinted via their role).
+    // ponytail: can't unit-test without macOS GUI + AX permission.
+    fn has_press_action(el: &AXUIElement) -> bool {
+        const PRESS_ACTIONS: [&str; 6] = [
+            "AXPress", "AXConfirm", "AXOpen", "AXPick", "AXIncrement", "AXDecrement",
+        ];
+        match el.action_names() {
+            Ok(actions) => actions.into_iter().any(|a| {
+                let s = a.to_string();
+                PRESS_ACTIONS.contains(&s.as_str())
+            }),
+            Err(_) => false,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::is_actionable_role;
+
+        #[test]
+        fn known_interactive_roles_are_actionable() {
+            assert!(is_actionable_role("AXButton"));
+            assert!(is_actionable_role("AXTextField"));
+            assert!(is_actionable_role("AXMenuItem"));
+        }
+
+        #[test]
+        fn container_roles_are_not_actionable() {
+            assert!(!is_actionable_role("AXGroup"));
+            assert!(!is_actionable_role("AXScrollArea"));
+            assert!(!is_actionable_role("AXWindow"));
+            assert!(!is_actionable_role("AXStaticText"));
+        }
+
+        #[test]
+        fn unknown_or_empty_roles_are_not_actionable() {
+            assert!(!is_actionable_role(""));
+            assert!(!is_actionable_role("AXBogus"));
+        }
+    }
+
     fn to_element(el: &AXUIElement) -> Option<Element> {
         let frame = el.frame().ok()?;
         if frame.size.width < 1.0 || frame.size.height < 1.0 {
+            return None;
+        }
+        if !is_actionable(el) {
             return None;
         }
         Some(Element {

@@ -5,5 +5,5 @@ members = ["crates/core", "crates/macos"]
 [workspace.package]
 edition = "2021"
 license = "GPL-3.0"
-# into_raw_parts (used by the FFI bridge) needs Rust 1.73+.
-rust-version = "1.73"
+# into_raw_parts (FFI bridge) needs 1.93; is_none_or (lib.rs) needs 1.82.
+rust-version = "1.93"

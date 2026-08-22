@@ -16,13 +16,15 @@ struct HintnavHint {
     let hint: String
 }
 
-func enumerateHints(pid: Int32, singleLetterCount: UInt, debug: Bool) -> [HintnavHint] {
+// Returns nil when there are more elements than the hint alphabet can cover
+// (the caller should refine the view and retry); [] when nothing actionable.
+func enumerateHints(pid: Int32, singleLetterCount: UInt, debug: Bool) -> [HintnavHint]? {
     var vec = hintnav_enumerate_hints(pid, singleLetterCount, debug)
     defer { hintnav_hint_vec_free(vec) }
 
-    // Two empty cases (both ptr null): len == 0 → nothing actionable;
-    // len == UInt.max → too many elements, caller should refine and retry.
-    guard vec.len > 0, vec.len != UInt.max, let base = vec.ptr else { return [] }
+    // Overflow sentinel: len == UInt.max (ptr null) → too many elements.
+    if vec.len == UInt.max { return nil }
+    guard vec.len > 0, let base = vec.ptr else { return [] }
 
     let buffer = UnsafeMutableBufferPointer(start: base, count: vec.len)
     return buffer.map { raw in

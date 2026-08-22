@@ -60,7 +60,7 @@ pub extern "C" fn hintnav_enumerate_hints(
             let vec: Vec<FfiHint> = hinted.into_iter().map(to_ffi_hint).collect();
             // Leak the Vec into raw parts; ownership passes to the caller, who
             // returns it to hintnav_hint_vec_free. into_raw_parts is stable
-            // since Rust 1.73.
+            // since Rust 1.93.
             let (ptr, len, cap) = vec.into_raw_parts();
             FfiHintVec { ptr, len, cap }
         }

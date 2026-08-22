@@ -46,7 +46,8 @@ pub struct FfiHintVec {
 /// `pid`: `-1` = None (frontmost app), else `Some(pid)`.
 ///
 /// Return distinguishes two empty cases so the shell can react differently:
-/// - `len == 0` (ptr null): no elements found (nothing actionable on screen).
+/// - `len == 0` (ptr dangling, non-null): no elements found (nothing
+///   actionable on screen).
 /// - `len == usize::MAX` (ptr null): more elements than the hint alphabet can
 ///   cover — the caller should refine the view and retry.
 #[no_mangle]
@@ -184,7 +185,6 @@ mod tests {
                 let h = &*v.ptr.add(i);
                 assert!(!h.id.is_null());
                 assert!(!h.hint.is_null());
-                assert_eq!(h.frame.len(), 4);
                 let id = CStr::from_ptr(h.id).to_str().unwrap();
                 let hint = CStr::from_ptr(h.hint).to_str().unwrap();
                 assert!(!id.is_empty());

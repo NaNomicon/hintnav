@@ -7,6 +7,19 @@ cargo test          # run core self-checks
 cargo run -p hintnav-macos --bin enumerate -- --debug   # real AX enumeration (macOS)
 ```
 
+## FFI / staticlib
+
+Build the C ABI staticlib for the Swift/AppKit shell:
+
+```sh
+cargo build -p hintnav-macos --target aarch64-apple-darwin --release
+# → target/aarch64-apple-darwin/release/libhintnav_macos.a
+```
+
+The Swift shell reference contract lives in `apps/macos/` (`HintnavBridge.h`
+declarations + `Bridge.swift` usage example). It is not yet wired into an app
+target.
+
 ## CLI behavior
 
 - `enumerate` prints elements in reading order (top-to-bottom, left-to-right)

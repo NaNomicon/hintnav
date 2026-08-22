@@ -16,6 +16,11 @@ UI (menu bar, Spotlight) not enumerated.
 
 Overlay window that draws hint boxes over frames. Global hotkey capture.
 
+Progress: the FFI bridge (this step's dependency root) is done — the pipeline
+is exposed as a C ABI in `crates/macos/src/ffi.rs`, with the C declarations
+and Swift reference contract in `apps/macos/`. The overlay window itself is
+still pending.
+
 ## 3. Wire core → shell
 
 Type hint → activate element (AXUIElement perform action).

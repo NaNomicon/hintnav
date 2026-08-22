@@ -52,7 +52,8 @@ pub extern "C" fn hintnav_enumerate_hints(
         Some(hinted) => {
             let vec: Vec<FfiHint> = hinted.into_iter().map(to_ffi_hint).collect();
             // Leak the Vec into raw parts; ownership passes to the caller, who
-            // returns it to hintnav_hint_vec_free. Rust 1.93+ has into_raw_parts.
+            // returns it to hintnav_hint_vec_free. into_raw_parts is stable
+            // since Rust 1.73.
             let (ptr, len, cap) = vec.into_raw_parts();
             FfiHintVec { ptr, len, cap }
         }
@@ -188,6 +189,22 @@ mod tests {
     fn free_is_null_safe() {
         unsafe {
             hintnav_hint_vec_free(empty_vec());
+        }
+    }
+
+    #[test]
+    fn empty_result_round_trips_safely() {
+        // The Some(vec![]) path: into_raw_parts on an empty Vec yields a
+        // dangling (non-null) ptr with len/cap 0. Free must not UB.
+        let vec: Vec<FfiHint> = std::iter::empty::<(Element, String)>()
+            .map(to_ffi_hint)
+            .collect();
+        let (ptr, len, cap) = vec.into_raw_parts();
+        let v = FfiHintVec { ptr, len, cap };
+        assert!(!v.ptr.is_null()); // dangling, not null
+        assert_eq!(v.len, 0);
+        unsafe {
+            hintnav_hint_vec_free(v);
         }
     }
 }

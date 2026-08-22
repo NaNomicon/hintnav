@@ -316,6 +316,11 @@ mod ax {
         std::thread::sleep(std::time::Duration::from_millis(CHROMIUM_SETTLE_MS));
 
         let target = frame_center(frame);
+        // ponytail: nearest-center disambiguation assumes the element hasn't
+        // moved since enumeration. If the UI scrolled/animated, the stale
+        // frame can pick a sibling with the same id. Upgrade path: cache the
+        // AXUIElement handle at enumeration and fall back to this re-walk only
+        // when the handle is stale (Chromium rebuilds AX trees).
         let mut best: Option<(AXUIElement, f64)> = None;
         walk_match(&root, 0, id, target, debug, &mut best);
         best.map(|(el, _)| el)

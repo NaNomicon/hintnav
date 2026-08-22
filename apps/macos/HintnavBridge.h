@@ -21,8 +21,11 @@ typedef struct {
     size_t cap;
 } HintnavHintVec;
 
-// pid: -1 = frontmost app, else the app's pid. Returns an empty vec (ptr
-// null, len 0) when there are more elements than the hint alphabet can cover.
+// pid: -1 = frontmost app, else the app's pid.
+//
+// Return distinguishes two empty cases (both ptr null):
+//   len == 0        → no elements found (nothing actionable on screen)
+//   len == SIZE_MAX → more elements than the hint alphabet can cover
 HintnavHintVec hintnav_enumerate_hints(int pid, size_t single_letter_count, bool debug);
 
 // Frees a vec returned by hintnav_enumerate_hints. Null-safe.

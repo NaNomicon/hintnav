@@ -117,6 +117,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // ponytail: synchronous AX walk blocks main up to ~6s; the proper fix is an
     // async AX API with per-element timeout — a later milestone, not this PR.
     @objc private func refreshHints() {
+        // Delayed refresh (frontmostChanged's perform:afterDelay) can fire
+        // after the user toggled the overlay hidden — guard here (the shared
+        // function all refresh paths route through), not in each caller.
+        guard showingHints else { return }
         // 26 letters in the Latin alphabet → 26 + 26^2 = 702 hints max.
         let hints = enumerateHints(pid: -1, singleLetterCount: 26, debug: false)
         apply(hints)

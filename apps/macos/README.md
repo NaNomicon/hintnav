@@ -1,15 +1,20 @@
 # hintnav — macOS app shell
 
-This directory will hold the Swift/AppKit shell for the macOS build of
-hintnav. It is a placeholder for now.
+Swift/AppKit shell for the macOS build of hintnav. Not built on Linux CI
+(Swift/AppKit); verified on the MacBook.
 
-Planned responsibilities:
+Responsibilities:
 
-- **Overlay window** — draws the keyboard hints over on-screen elements.
-- **Global hotkeys** — captures the hint keypresses and routes them to the
-  Rust core.
-- **Core bridge** — calls into the Rust core (`hintnav-core`) to assign
-  hints, and into the macOS backend (`hintnav-macos`) to enumerate elements.
+- **Overlay window** (`OverlayWindow.swift` + `OverlayView.swift`) — borderless,
+  transparent, click-through window per screen that draws keyboard hints over
+  on-screen element frames. `HintnavApp.swift` is the entry point.
+- **Core bridge** (`Bridge.swift` + `HintnavBridge.h`) — calls the Rust FFI
+  (`hintnav_enumerate_hints`) to enumerate the frontmost app's elements and
+  assign hints.
+- **Global hotkeys** — pending. The overlay draws hints now; hint keypress
+  routing to the Rust core's `activate` is a later step.
 
-The Swift shell will be added in a later milestone. macOS is the first
-supported platform; Windows and Linux backends will follow.
+Build/link against the Rust staticlib (`cargo build -p hintnav-macos
+--target aarch64-apple-darwin --release` → `libhintnav_macos.a`) plus
+frameworks ApplicationServices, CoreGraphics, CoreFoundation, AppKit,
+QuartzCore, objc. Direct Swift reference prevents dead-stripping.

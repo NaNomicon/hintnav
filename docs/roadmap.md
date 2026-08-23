@@ -19,8 +19,10 @@ Overlay window that draws hint boxes over frames. Global hotkey capture.
 Progress: the read-side FFI bridge (this step's dependency root) is done — the
 enumerate → hint pipeline is exposed as a C ABI in `crates/macos/src/ffi.rs`,
 with the C declarations and Swift reference contract in `apps/macos/`. The
-write side (`activate`) is pending step 3. The overlay window itself is still
-pending.
+overlay window shell is in place (`apps/macos/OverlayWindow.swift` +
+`OverlayView.swift` + `HintnavApp.swift`), pending MacBook runtime
+verification (SSH can't run AX). The write side (`activate`) is pending step
+3. Global hotkey capture is also still pending in this step.
 
 ## 3. Wire core → shell
 

@@ -88,7 +88,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if showingHints {
             refreshHints()
         } else {
-            hintKeyManager.unregister()
             hideHints()
             NSLog("hintnav: overlay hidden")
         }
@@ -119,14 +118,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSLog("hintnav: Esc — overlay dismissed")
         }
         showingHints = false
-        hintKeyManager.unregister()
         hideHints()
     }
 
-    /// Clear the drawn hints and the current-hint lookup.
+    /// Clear the drawn hints and the current-hint lookup, and release the hint
+    /// key capture. Idempotent — safe to call from every hide path.
     private func hideHints() {
         currentHints = []
         currentPid = -1
+        hintKeyManager.unregister()
         for window in overlayWindows {
             (window.contentView as? OverlayView)?.hints = []
         }
@@ -193,20 +193,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let hints else {
             // ponytail: no retry on overflow yet — stale hints persist until
             // the next app switch. Current hints stay active, so a key still
-            // matches against the prior app's ids/frames; if the user switched
-            // apps, pid=-1 re-walks the new frontmost app → id mismatch →
-            // NotFound (no wrong activation). Add a 2-key buffer for dense UIs.
+            // matches against the prior app's ids/frames; `currentPid` is
+            // refreshed by the next `refreshHints` on app switch, so a key
+            // then re-walks the new frontmost app → id mismatch → NotFound
+            // (no wrong activation). Add a 2-key buffer for dense UIs.
             NSLog("hintnav: overflow — too many elements; keeping prior overlay")
             return
         }
         if hints.isEmpty {
             NSLog("hintnav: no actionable elements; clearing overlay")
-            currentHints = []
-            currentPid = -1
-            hintKeyManager.unregister()
-            for window in overlayWindows {
-                (window.contentView as? OverlayView)?.hints = []
-            }
+            hideHints()
             return
         }
         NSLog("hintnav: drew %d hints", hints.count)

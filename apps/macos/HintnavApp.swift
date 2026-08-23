@@ -22,6 +22,10 @@ final class HintnavApp {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlayWindows: [OverlayWindow] = []
+    private let hotkeyManager = HotkeyManager()
+    /// Whether the overlay is user-shown. Auto-refresh (app switch, screen
+    /// change) only redraws while visible; a hidden overlay stays hidden.
+    private var showingHints = true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Without Accessibility permission the AX walk returns nothing — fail
@@ -29,6 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !AXIsProcessTrusted() {
             NSLog("hintnav: NOT trusted for accessibility — grant permission in System Settings > Privacy & Security > Accessibility")
         }
+
+        // ⌥⌘K toggles the overlay. Runs on main via the Carbon callback hop.
+        hotkeyManager.onToggle = { [weak self] in
+            self?.toggleOverlay()
+        }
+        hotkeyManager.register()
 
         rebuildOverlays()
         refreshHints()
@@ -50,10 +60,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func screensChanged() {
         rebuildOverlays()
-        refreshHints()
+        if showingHints { refreshHints() }
+    }
+
+    /// Hide by clearing hints (never `orderOut()` — see OverlayView), show by
+    /// re-enumerating. Hidden stays hidden: auto-refresh paths are gated on
+    /// `showingHints`.
+    private func toggleOverlay() {
+        showingHints.toggle()
+        if showingHints {
+            refreshHints()
+        } else {
+            for window in overlayWindows {
+                (window.contentView as? OverlayView)?.hints = []
+            }
+            NSLog("hintnav: overlay hidden")
+        }
     }
 
     @objc private func frontmostChanged() {
+        guard showingHints else { return }
         // Coalesce rapid Cmd+Tab spam: each synchronous AX walk blocks main
         // (see refreshHints ponytail note), so don't run one per switch.
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(refreshHints), object: nil)

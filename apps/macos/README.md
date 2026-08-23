@@ -11,10 +11,11 @@ Responsibilities:
 - **Core bridge** (`Bridge.swift` + `HintnavBridge.h`) — calls the Rust FFI
   (`hintnav_enumerate_hints`) to enumerate the frontmost app's elements and
   assign hints.
-- **Global hotkeys** — pending. The overlay draws hints now; hint keypress
-  routing to the Rust core's `activate` is a later step.
+- **Global hotkey** (`HotkeyManager.swift`) — ⌥⌘K toggles the overlay via
+  Carbon's `RegisterEventHotKey` (consumes the key, no extra TCC grant). Hint
+  keypress routing to the Rust core's `activate` is a later step.
 
 Build/link against the Rust staticlib (`cargo build -p hintnav-macos
 --target aarch64-apple-darwin --release` → `libhintnav_macos.a`) plus
 frameworks ApplicationServices, CoreGraphics, CoreFoundation, AppKit,
-QuartzCore, objc. Direct Swift reference prevents dead-stripping.
+QuartzCore, Carbon, objc. Direct Swift reference prevents dead-stripping.

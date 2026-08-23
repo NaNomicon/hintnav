@@ -45,15 +45,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotkeyManager.register()
 
-        // Hint-letter + Esc capture, active only while the overlay is shown
-        // (register()/unregister() bracket it). onHint(nil) = Esc.
+        // Hint-letter + Esc capture. onHint(nil) = Esc. Registration is driven
+        // by apply() — only when there are hints to activate (an invisible,
+        // empty overlay must not swallow the user's a-z keys).
         hintKeyManager.onHint = { [weak self] hint in
             self?.handleHintKey(hint)
         }
 
         rebuildOverlays()
-        // Overlay starts shown (showingHints == true), so capture from launch.
-        hintKeyManager.register()
         refreshHints()
 
         // Rebuild per-screen windows when display config changes.
@@ -80,12 +79,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Hide by clearing hints (never `orderOut()` — see OverlayView), show by
     /// re-enumerating. Hidden stays hidden: auto-refresh paths are gated on
-    /// `showingHints`. Hint-key capture brackets the overlay (register on show,
-    /// unregister on hide).
+    /// `showingHints`. Hint-key capture is driven by `apply` (registered only
+    /// while there are hints to activate), not by visibility alone.
     private func toggleOverlay() {
         showingHints.toggle()
         if showingHints {
-            hintKeyManager.register()
             refreshHints()
         } else {
             hintKeyManager.unregister()
@@ -187,14 +185,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func apply(_ hints: [EnumeratedHint]?) {
         guard let hints else {
             // ponytail: no retry on overflow yet — stale hints persist until
-            // the next app switch. Safe while activate() is unwired (no wrong
-            // element can be triggered); revisit at write-side (issue #6).
+            // the next app switch. Current hints stay active, so a key still
+            // matches against the prior app's ids/frames; if the user switched
+            // apps, pid=-1 re-walks the new frontmost app → id mismatch →
+            // NotFound (no wrong activation). Add a 2-key buffer for dense UIs.
             NSLog("hintnav: overflow — too many elements; keeping prior overlay")
             return
         }
         if hints.isEmpty {
             NSLog("hintnav: no actionable elements; clearing overlay")
             currentHints = []
+            hintKeyManager.unregister()
             for window in overlayWindows {
                 (window.contentView as? OverlayView)?.hints = []
             }
@@ -202,8 +203,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSLog("hintnav: drew %d hints", hints.count)
         // Keep the enumerated hints (id/frame/hint) for keypress→activate
-        // lookup; the views draw only frame + text.
+        // lookup; the views draw only frame + text. Capture keys only while
+        // there are hints to activate.
         currentHints = hints
+        hintKeyManager.register()
         // Draw every hint on every window and let the view clip; partition by
         // screen when hint counts grow.
         for window in overlayWindows {

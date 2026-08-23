@@ -147,8 +147,10 @@ pub unsafe extern "C" fn hintnav_activate(
 /// Result of [`hintnav_activate`], mirrored for C as a plain int.
 ///
 /// Kept as a distinct type so Swift can switch on a named case instead of
-/// magic numbers; `repr(u8)` makes the size/ABI explicit.
-#[repr(u8)]
+/// magic numbers; `#[repr(i32)]` makes the size exactly match the C `int` /
+/// Swift `Int32` the header and shell declare (a smaller repr would leave the
+/// caller's upper bytes undefined and misread the status).
+#[repr(i32)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ActivateStatus {
     /// Element matched and its press-like action ran.
@@ -270,7 +272,8 @@ mod tests {
     }
 
     #[test]
-    fn empty_result_round_trips_safely() {        // The Some(vec![]) path: into_raw_parts on an empty Vec yields a
+    fn empty_result_round_trips_safely() {
+        // The Some(vec![]) path: into_raw_parts on an empty Vec yields a
         // dangling (non-null) ptr with len/cap 0. Free must not UB.
         let vec: Vec<FfiHint> = std::iter::empty::<(Element, String)>()
             .map(to_ffi_hint)
@@ -315,9 +318,10 @@ mod tests {
     fn activate_status_has_stable_abi_values() {
         // The C header + Swift switch on these raw ints; freezing them keeps
         // the shell from silently misinterpreting a status across versions.
-        assert_eq!(ActivateStatus::Ok as u8, 0);
-        assert_eq!(ActivateStatus::NotFound as u8, 1);
-        assert_eq!(ActivateStatus::ActionUnsupported as u8, 2);
-        assert_eq!(ActivateStatus::Failed as u8, 3);
+        // `as i32` mirrors the repr(i32) ABI (C int / Swift Int32).
+        assert_eq!(ActivateStatus::Ok as i32, 0);
+        assert_eq!(ActivateStatus::NotFound as i32, 1);
+        assert_eq!(ActivateStatus::ActionUnsupported as i32, 2);
+        assert_eq!(ActivateStatus::Failed as i32, 3);
     }
 }

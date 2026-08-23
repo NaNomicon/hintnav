@@ -46,6 +46,9 @@ is in place.
 - With more than 26 actionable elements, hints fall back to two-letter chains;
   the shell currently activates single-letter hints only (chain hints dismiss
   the overlay without activating).
+- Hint keys are matched by **physical key position** (Carbon keycodes), so the
+  hints assume a QWERTY layout. On Dvorak/Colemak/AZERTY the drawn hint letter
+  won't match the keycap the user presses; the physical-key change is planned.
 
 ## License
 

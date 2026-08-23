@@ -19,6 +19,8 @@ Responsibilities:
   overlay is visible, so the target app's typing is undisturbed. Carbon, not
   NSEvent, because the `.nonactivatingPanel` overlay means hintnav is never
   key (a local monitor would never fire; a global one would leak the key).
+  Matches by physical key position (Carbon keycodes), so hint letters assume
+  a QWERTY layout.
 
 Build/link against the Rust staticlib (`cargo build -p hintnav-macos
 --target aarch64-apple-darwin --release` → `libhintnav_macos.a`) plus

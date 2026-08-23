@@ -31,6 +31,12 @@ HintnavHintVec hintnav_enumerate_hints(int pid, size_t single_letter_count, bool
 // Frees a vec returned by hintnav_enumerate_hints. Null-safe.
 void hintnav_hint_vec_free(HintnavHintVec v);
 
+// The frontmost app's pid, or -1 if none. Capture at enumerate time and pass
+// the SAME value to both hintnav_enumerate_hints and hintnav_activate so both
+// target the app the user looked at (each would otherwise re-resolve
+// "frontmost" independently and could drift on a Cmd+Tab between them).
+int hintnav_frontmost_pid(void);
+
 // Activates a hinted element by id + frame (re-walk, match by id/frame-center,
 // then perform its press-like action). pid: -1 = frontmost app, else the pid.
 // frame points at a 4-element double array (x, y, w, h) — the frame the hint

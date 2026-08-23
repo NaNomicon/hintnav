@@ -494,32 +494,6 @@ mod ax {
         }
     }
 
-    #[cfg(test)]
-    mod tests {
-        use super::is_actionable_role;
-
-        #[test]
-        fn known_interactive_roles_are_actionable() {
-            assert!(is_actionable_role("AXButton"));
-            assert!(is_actionable_role("AXTextField"));
-            assert!(is_actionable_role("AXMenuItem"));
-        }
-
-        #[test]
-        fn container_roles_are_not_actionable() {
-            assert!(!is_actionable_role("AXGroup"));
-            assert!(!is_actionable_role("AXScrollArea"));
-            assert!(!is_actionable_role("AXWindow"));
-            assert!(!is_actionable_role("AXStaticText"));
-        }
-
-        #[test]
-        fn unknown_or_empty_roles_are_not_actionable() {
-            assert!(!is_actionable_role(""));
-            assert!(!is_actionable_role("AXBogus"));
-        }
-    }
-
     fn to_element(el: &AXUIElement) -> Option<Element> {
         let frame = el.frame().ok()?;
         // Reject non-finite or degenerate frames. AX frames are normally
@@ -563,5 +537,31 @@ mod ax {
             }
         }
         "unknown".to_string()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::is_actionable_role;
+
+        #[test]
+        fn known_interactive_roles_are_actionable() {
+            assert!(is_actionable_role("AXButton"));
+            assert!(is_actionable_role("AXTextField"));
+            assert!(is_actionable_role("AXMenuItem"));
+        }
+
+        #[test]
+        fn container_roles_are_not_actionable() {
+            assert!(!is_actionable_role("AXGroup"));
+            assert!(!is_actionable_role("AXScrollArea"));
+            assert!(!is_actionable_role("AXWindow"));
+            assert!(!is_actionable_role("AXStaticText"));
+        }
+
+        #[test]
+        fn unknown_or_empty_roles_are_not_actionable() {
+            assert!(!is_actionable_role(""));
+            assert!(!is_actionable_role("AXBogus"));
+        }
     }
 }

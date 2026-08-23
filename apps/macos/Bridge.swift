@@ -65,6 +65,14 @@ enum ActivateResult {
     }
 }
 
+// Frontmost app pid. Capture once at enumerate time and pass the SAME pid to
+// both enumerate and activate so both target the app the user looked at —
+// each would otherwise re-resolve "frontmost" independently and could drift
+// on a Cmd+Tab between them.
+func frontmostPid() -> Int32 {
+    hintnav_frontmost_pid()
+}
+
 // Activates a hinted element via the Rust FFI. pid: -1 = frontmost app.
 // frame is the (x, y, w, h) the hint carried; Swift passes it as a pointer to
 // the 4-element array the C ABI expects. Main thread only (AX contract).

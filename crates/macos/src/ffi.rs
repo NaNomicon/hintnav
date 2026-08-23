@@ -95,6 +95,19 @@ pub unsafe extern "C" fn hintnav_hint_vec_free(v: FfiHintVec) {
     drop(Vec::from_raw_parts(v.ptr, v.len, v.cap));
 }
 
+/// The frontmost app's pid, so a caller can target the SAME app for both
+/// enumerate and activate.
+///
+/// Enumerate and activate both accept `pid: -1` to mean "frontmost", but each
+/// re-resolves it independently — a Cmd+Tab (or any focus change) between them
+/// would activate in the WRONG app. Capture the pid once at enumerate time via
+/// this function and pass the same value to both, so both target the app the
+/// user actually looked at. See [`crate::frontmost_pid`].
+#[no_mangle]
+pub extern "C" fn hintnav_frontmost_pid() -> i32 {
+    crate::frontmost_pid().unwrap_or(-1)
+}
+
 /// Activate a hinted element, mirroring [`crate::activate`].
 ///
 /// `pid`: `-1` = None (frontmost app), else `Some(pid)`. `id` is a NUL-terminated
@@ -312,6 +325,13 @@ mod tests {
                 ActivateStatus::NotFound
             );
         }
+    }
+
+    #[test]
+    fn frontmost_pid_returns_neg1_when_none() {
+        // Non-macOS has no frontmost app → None → -1 (the "frontmost" sentinel
+        // activate/enumerate already interpret). Tests the unwrap_or fallback.
+        assert_eq!(hintnav_frontmost_pid(), -1);
     }
 
     #[test]

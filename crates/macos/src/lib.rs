@@ -156,6 +156,13 @@ mod ax {
     // Chromium builds its AX tree asynchronously after AXManualAccessibility
     // is set; walking immediately returns an empty/partial tree.
     const CHROMIUM_SETTLE_MS: u64 = 300;
+    // Press-like AX actions. Shared by `activate` (priority order) and
+    // `has_press_action` (membership) — keeping them in one place means adding
+    // an action can't make the two disagree. AXShowMenu is excluded (menu
+    // items are already hinted via their role).
+    const PRESS_ACTIONS: [&str; 6] = [
+        "AXPress", "AXConfirm", "AXOpen", "AXPick", "AXIncrement", "AXDecrement",
+    ];
 
     pub fn enumerate(pid: Option<i32>, debug: bool) -> Vec<Element> {
         let root = match pid {
@@ -393,10 +400,11 @@ mod ax {
     /// Activate a hinted element: re-walk, match by id+frame, then perform the
     /// element's press-like action.
     ///
-    /// The action set mirrors `has_press_action` (AXPress, AXConfirm, AXOpen,
-    /// AXPick, AXIncrement, AXDecrement) so any element that got a hint during
-    /// enumeration is activatable — a mismatch here would hint elements that
-    /// then fail with ActionUnsupported. AXRaise is window-only, tried last.
+    /// The action set is the shared `PRESS_ACTIONS` const (AXPress, AXConfirm,
+    /// AXOpen, AXPick, AXIncrement, AXDecrement) so any element that got a hint
+    /// during enumeration is activatable — keeping it in one place means a
+    /// mismatch here can't hint an element that then fails with
+    /// ActionUnsupported. AXRaise is window-only, tried last.
     ///
     /// Gotcha: AXUIElementPerformAction returns kAXErrorSuccess even when the
     /// element does not advertise the action (silent no-op), so we gate on
@@ -416,11 +424,8 @@ mod ax {
             .action_names()
             .map_err(|e| ActivateError::Failed(e.to_string()))?;
         let has = |s: &str| names.iter().any(|n| n.to_string() == s);
-        // Priority order mirrors has_press_action; AXRaise is the window-only
-        // last resort.
-        const PRESS_ACTIONS: [&str; 6] = [
-            "AXPress", "AXConfirm", "AXOpen", "AXPick", "AXIncrement", "AXDecrement",
-        ];
+        // Priority order mirrors the shared PRESS_ACTIONS; AXRaise is the
+        // window-only last resort.
         let action = PRESS_ACTIONS
             .iter()
             .copied()
@@ -482,9 +487,6 @@ mod ax {
     /// hinted via their role).
     // ponytail: can't unit-test without macOS GUI + AX permission.
     fn has_press_action(el: &AXUIElement) -> bool {
-        const PRESS_ACTIONS: [&str; 6] = [
-            "AXPress", "AXConfirm", "AXOpen", "AXPick", "AXIncrement", "AXDecrement",
-        ];
         match el.action_names() {
             Ok(actions) => actions.into_iter().any(|a| {
                 let s = a.to_string();

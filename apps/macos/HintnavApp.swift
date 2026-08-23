@@ -59,6 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func screensChanged() {
+        // Rebuild even when hidden: stale windows would show wrong screen
+        // config on re-show. Empty windows are invisible (transparent, no hints).
         rebuildOverlays()
         if showingHints { refreshHints() }
     }

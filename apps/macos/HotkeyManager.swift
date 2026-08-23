@@ -51,7 +51,7 @@ final class HotkeyManager {
     @discardableResult
     func register() -> Bool {
         // signature: 4-char OSType, id disambiguates multiple hotkeys sharing
-        // a signature. 'HNKV' + id 1.
+        // a signature. 'HNKV' (0x484E4B56) + id 1.
         let hotKeyID = EventHotKeyID(signature: OSType(0x484E4B56), id: 1)
 
         var eventType = EventTypeSpec(
@@ -89,6 +89,11 @@ final class HotkeyManager {
                 NSLog("hintnav: global hotkey ⌥⌘K already in use (eventHotKeyExistsErr) — toggle disabled")
             } else {
                 NSLog("hintnav: RegisterEventHotKey failed with status %d", status)
+            }
+            // Don't leave the handler installed with no hotkey behind it.
+            if let handler = eventHandler {
+                RemoveEventHandler(handler)
+                eventHandler = nil
             }
             return false
         }

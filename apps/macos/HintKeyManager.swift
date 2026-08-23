@@ -32,6 +32,20 @@ final class HintKeyManager {
     private static let hintLetters = "abcdefghijklmnopqrstuvwxyz"
     /// Esc hotkey id, one past the last letter id (25).
     private static let escID: UInt32 = 26
+    /// Real Carbon keycode for each hint letter (index i → hintLetters[i]).
+    ///
+    /// NOT `kVK_ANSI_A + i`: Carbon keycodes are physical key positions, not
+    /// alphabetical order (kVK_ANSI_A=0, kVK_ANSI_S=1, kVK_ANSI_D=2, ...).
+    /// Registering by the named constant per letter is the only correct way.
+    private static let letterKeyCodes: [UInt32] = [
+        UInt32(kVK_ANSI_A), UInt32(kVK_ANSI_B), UInt32(kVK_ANSI_C), UInt32(kVK_ANSI_D),
+        UInt32(kVK_ANSI_E), UInt32(kVK_ANSI_F), UInt32(kVK_ANSI_G), UInt32(kVK_ANSI_H),
+        UInt32(kVK_ANSI_I), UInt32(kVK_ANSI_J), UInt32(kVK_ANSI_K), UInt32(kVK_ANSI_L),
+        UInt32(kVK_ANSI_M), UInt32(kVK_ANSI_N), UInt32(kVK_ANSI_O), UInt32(kVK_ANSI_P),
+        UInt32(kVK_ANSI_Q), UInt32(kVK_ANSI_R), UInt32(kVK_ANSI_S), UInt32(kVK_ANSI_T),
+        UInt32(kVK_ANSI_U), UInt32(kVK_ANSI_V), UInt32(kVK_ANSI_W), UInt32(kVK_ANSI_X),
+        UInt32(kVK_ANSI_Y), UInt32(kVK_ANSI_Z),
+    ]
 
     /// Fired on the main thread for a hint key, or nil for Esc.
     var onHint: ((Character?) -> Void)?
@@ -68,11 +82,11 @@ final class HintKeyManager {
         }
         eventHandler = handler
 
-        // a-z (kVK_ANSI_A = 0 ... kVK_ANSI_Z = 25) + Esc, one hotkey per letter.
+        // a-z (one hotkey per letter) + Esc, keyed by Carbon keycode.
         for idx in 0...Int(Self.escID) {
             let keyCode: UInt32 = idx == Int(Self.escID)
                 ? UInt32(kVK_Escape)
-                : UInt32(UInt16(kVK_ANSI_A) + UInt16(idx))
+                : Self.letterKeyCodes[idx]
             let id = EventHotKeyID(signature: Self.signature, id: UInt32(idx))
             var outRef: EventHotKeyRef?
             if RegisterEventHotKey(keyCode, 0, id, GetApplicationEventTarget(), 0, &outRef) == noErr,

@@ -23,8 +23,13 @@ final class HintnavApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlayWindows: [OverlayWindow] = []
     private let hotkeyManager = HotkeyManager()
-    /// Whether the overlay is user-shown. Auto-refresh (app switch, screen
-    /// change) only redraws while visible; a hidden overlay stays hidden.
+    private let hintKeyManager = HintKeyManager()
+    /// The hints currently drawn, keyed by hint letter for activate. Cleared
+    /// when the overlay hides; stale ids/frames are safe (Rust re-walks by
+    /// id+frame on activate).
+    private var currentHints: [EnumeratedHint] = []
+    /// Whether the overlay is user-shown. Hidden stays hidden: auto-refresh
+    /// (app switch, screen change) only redraws while visible.
     private var showingHints = true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -40,7 +45,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotkeyManager.register()
 
+        // Hint-letter + Esc capture, active only while the overlay is shown
+        // (register()/unregister() bracket it). onHint(nil) = Esc.
+        hintKeyManager.onHint = { [weak self] hint in
+            self?.handleHintKey(hint)
+        }
+
         rebuildOverlays()
+        // Overlay starts shown (showingHints == true), so capture from launch.
+        hintKeyManager.register()
         refreshHints()
 
         // Rebuild per-screen windows when display config changes.
@@ -67,16 +80,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Hide by clearing hints (never `orderOut()` — see OverlayView), show by
     /// re-enumerating. Hidden stays hidden: auto-refresh paths are gated on
-    /// `showingHints`.
+    /// `showingHints`. Hint-key capture brackets the overlay (register on show,
+    /// unregister on hide).
     private func toggleOverlay() {
         showingHints.toggle()
         if showingHints {
+            hintKeyManager.register()
             refreshHints()
         } else {
-            for window in overlayWindows {
-                (window.contentView as? OverlayView)?.hints = []
-            }
+            hintKeyManager.unregister()
+            hideHints()
             NSLog("hintnav: overlay hidden")
+        }
+    }
+
+    /// A hint key matched an element, or Esc (hint == nil). Match the letter to
+    /// the currently-shown hints and activate the element; Esc just dismisses.
+    /// Either way the overlay hides — one key activates one element.
+    // ponytail: only single-letter hints activate. With 26 hint keys, chains
+    // ("aa", "ab", …) appear only when >26 elements are actionable; they match
+    // nothing here and just dismiss. Add a 2-key buffer if dense UIs need them.
+    private func handleHintKey(_ hint: Character?) {
+        guard showingHints else { return }
+        if let hint, let target = currentHints.first(where: { $0.hint == String(hint) }) {
+            let f = target.frame
+            let status = activateHint(pid: -1, id: target.id, frame: f)
+            switch status {
+            case .ok:
+                NSLog("hintnav: activated %@ (%@)", target.id, String(hint))
+            case .notFound:
+                NSLog("hintnav: element %@ not found on activate", target.id)
+            case .actionUnsupported:
+                NSLog("hintnav: element %@ has no press action", target.id)
+            case .failed:
+                NSLog("hintnav: activate failed for %@", target.id)
+            }
+        } else if hint == nil {
+            NSLog("hintnav: Esc — overlay dismissed")
+        }
+        showingHints = false
+        hintKeyManager.unregister()
+        hideHints()
+    }
+
+    /// Clear the drawn hints and the current-hint lookup.
+    private func hideHints() {
+        currentHints = []
+        for window in overlayWindows {
+            (window.contentView as? OverlayView)?.hints = []
         }
     }
 
@@ -143,12 +194,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if hints.isEmpty {
             NSLog("hintnav: no actionable elements; clearing overlay")
+            currentHints = []
             for window in overlayWindows {
                 (window.contentView as? OverlayView)?.hints = []
             }
             return
         }
         NSLog("hintnav: drew %d hints", hints.count)
+        // Keep the enumerated hints (id/frame/hint) for keypress→activate
+        // lookup; the views draw only frame + text.
+        currentHints = hints
         // Draw every hint on every window and let the view clip; partition by
         // screen when hint counts grow.
         for window in overlayWindows {

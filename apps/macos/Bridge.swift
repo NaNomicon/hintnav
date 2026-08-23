@@ -46,3 +46,30 @@ func enumerateHints(pid: Int32, singleLetterCount: Int, debug: Bool) -> [Enumera
     }
     return result
 }
+
+// Result of hintnav_activate, mirrored from the ACTIVATE_* ints in
+// HintnavBridge.h. Keep the raw value so a future caller can switch on it.
+enum ActivateResult {
+    case ok
+    case notFound
+    case actionUnsupported
+    case failed
+
+    init(rawValue: Int32) {
+        switch rawValue {
+        case 0: self = .ok
+        case 1: self = .notFound
+        case 2: self = .actionUnsupported
+        default: self = .failed
+        }
+    }
+}
+
+// Activates a hinted element via the Rust FFI. pid: -1 = frontmost app.
+// frame is the (x, y, w, h) the hint carried; Swift passes it as a pointer to
+// the 4-element array the C ABI expects. Main thread only (AX contract).
+func activateHint(pid: Int32, id: String, frame: (Double, Double, Double, Double)) -> ActivateResult {
+    var values = [frame.0, frame.1, frame.2, frame.3]
+    let status = hintnav_activate(pid, id, &values, false)
+    return ActivateResult(rawValue: status)
+}

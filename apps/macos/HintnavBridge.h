@@ -31,4 +31,19 @@ HintnavHintVec hintnav_enumerate_hints(int pid, size_t single_letter_count, bool
 // Frees a vec returned by hintnav_enumerate_hints. Null-safe.
 void hintnav_hint_vec_free(HintnavHintVec v);
 
+// Activates a hinted element by id + frame (re-walk, match by id/frame-center,
+// then perform its press-like action). pid: -1 = frontmost app, else the pid.
+// frame points at a 4-element double array (x, y, w, h) — the frame the hint
+// carried. id/frame must stay valid for the call (no copy is taken of id
+// beyond the duration). Null id/frame are tolerated → ACTIVATE_NOT_FOUND.
+//
+// Status (see ACTIVATE_* constants): 0 = activated, 1 = not found,
+// 2 = no press action, 3 = AX call failed. Main-thread only (AX is not
+// thread-safe), same as hintnav_enumerate_hints.
+#define ACTIVATE_OK 0
+#define ACTIVATE_NOT_FOUND 1
+#define ACTIVATE_ACTION_UNSUPPORTED 2
+#define ACTIVATE_FAILED 3
+int hintnav_activate(int pid, const char *id, const double *frame, bool debug);
+
 #endif // HINTNAV_BRIDGE_H

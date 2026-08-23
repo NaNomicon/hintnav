@@ -26,7 +26,12 @@ verification (SSH can't run AX). The write side (`activate`) is pending step
 
 ## 3. Wire core → shell
 
-Type hint → activate element (AXUIElement perform action).
+Type hint → activate element (AXUIElement perform action). (done)
+
+The write-side FFI (`hintnav_activate`, `crates/macos/src/ffi.rs`) plus the
+shell's Carbon hint-key capture (`HintKeyManager.swift`) close the read→write
+gap: hints are drawn, typing a hint letter activates the element, Esc
+dismisses. Chain hints (beyond 26 elements) don't activate yet.
 
 ## 4. Windows / Linux backends
 

@@ -8,9 +8,11 @@
 //
 // Design mirrors wxtsky/CodeIsland's GlobalHotKeyManager and umputun/agterm's
 // GlobalHotkey.swift: a `@convention(c)` C trampoline recovers this manager
-// from the Carbon userData pointer, then hops to the main thread. The main
-// thread is where the overlay lives and where the AX walk must run (ffi.rs
-// contract) — the hop guarantees `onToggle` touches @MainActor state safely.
+// from the Carbon userData pointer. GetApplicationEventTarget delivers on the
+// main run loop, so the callback already runs on main (where the overlay lives
+// and the AX walk must run — ffi.rs contract). The DispatchQueue.main.async hop
+// is a re-entrancy guard, not a thread hop: it defers onToggle to the next run
+// loop iteration so a toggle that re-enters the Carbon dispatch can't recurse.
 //
 // One Carbon quirk worth knowing: the hotkey fires only while hintnav is NOT
 // the frontmost app. That's fine here — the overlay is a `.nonactivatingPanel`
@@ -31,6 +33,9 @@ final class HotkeyManager {
 
     /// Retained so Carbon doesn't drop the registration; nil = not registered.
     private var hotKeyRef: EventHotKeyRef?
+    /// Retained so a re-register doesn't leak a handler (RemoveEventHandler on
+    /// teardown); nil until register() succeeds.
+    private var eventHandler: EventHandlerRef?
     /// Carbon fires on the main run loop; callback hops here via
     /// DispatchQueue.main.async (see class doc).
     var onToggle: (() -> Void)?
@@ -55,17 +60,18 @@ final class HotkeyManager {
         )
         // UserData passed through the C trampoline to recover `self`.
         let context = Unmanaged.passUnretained(self).toOpaque()
-        var eventHandler: EventHandlerRef?
+        var handler: EventHandlerRef?
         guard InstallEventHandler(
             GetApplicationEventTarget(),
             hotKeyEventHandler,
             1,
             &eventType,
             context,
-            &eventHandler
+            &handler
         ) == noErr else {
             return false
         }
+        eventHandler = handler
 
         var outRef: EventHotKeyRef?
         let status = RegisterEventHotKey(
@@ -92,9 +98,14 @@ final class HotkeyManager {
     }
 
     func unregister() {
-        guard let ref = hotKeyRef else { return }
-        UnregisterEventHotKey(ref)
-        hotKeyRef = nil
+        if let ref = hotKeyRef {
+            UnregisterEventHotKey(ref)
+            hotKeyRef = nil
+        }
+        if let handler = eventHandler {
+            RemoveEventHandler(handler)
+            eventHandler = nil
+        }
     }
 
     /// C trampoline — must be `@convention(c)` to match Carbon's

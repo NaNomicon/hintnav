@@ -12,11 +12,11 @@
 //! thread-safe; calling from a background queue can hang or return
 //! `kAXErrorCannotComplete`.
 
-use std::ffi::{c_char, CString};
+use std::ffi::{c_char, CStr, CString};
 
 use hintnav_core::Element;
 
-use crate::enumerate_hints;
+use crate::{enumerate_hints, ActivateError};
 
 /// A single hinted element, mirrored for C.
 ///
@@ -93,6 +93,73 @@ pub unsafe extern "C" fn hintnav_hint_vec_free(v: FfiHintVec) {
         drop(CString::from_raw((*v.ptr.add(i)).hint as *mut c_char));
     }
     drop(Vec::from_raw_parts(v.ptr, v.len, v.cap));
+}
+
+/// Activate a hinted element, mirroring [`crate::activate`].
+///
+/// `pid`: `-1` = None (frontmost app), else `Some(pid)`. `id` is a NUL-terminated
+/// C string (the `id` from a previously-enumerated [`FfiHint`]); `frame` points
+/// at a 4-element `double` array `(x, y, w, h)` — the same values the hint
+/// carried. The re-walk matches by id+frame (nearest frame center on
+/// collision), so a stale frame degrades to a sibling with the same id rather
+/// than failing outright.
+///
+/// Threading matches [`hintnav_enumerate_hints`]: main thread only (AXUIElement
+/// is not thread-safe).
+///
+/// Returns an [`ActivateStatus`] so the shell can log the failure cause without
+/// parsing strings; scalar, no allocation (the caller owns nothing).
+///
+/// # Safety
+///
+/// `id` and `frame` must be valid pointers to (respectively) a NUL-terminated
+/// string and a 4-element `double` array for the duration of the call. Null
+/// pointers are handled and return [`ActivateStatus::NotFound`].
+#[no_mangle]
+pub unsafe extern "C" fn hintnav_activate(
+    pid: i32,
+    id: *const c_char,
+    frame: *const f64,
+    debug: bool,
+) -> ActivateStatus {
+    if id.is_null() || frame.is_null() {
+        return ActivateStatus::NotFound;
+    }
+    // A NUL in the id truncates it (CStrings can't hold NULs) — same known
+    // limitation as enumerate's to_ffi_hint, so an id that round-trips through
+    // enumerate→activate stays consistent.
+    let Ok(id) = CStr::from_ptr(id).to_str() else {
+        // Non-UTF8 id: can't match anything enumerated (ids are valid UTF-8).
+        return ActivateStatus::NotFound;
+    };
+    // Copy the 4-element frame array out, then unpack to the tuple activate takes.
+    let mut frame_tuple = [0.0f64; 4];
+    std::ptr::copy_nonoverlapping(frame, frame_tuple.as_mut_ptr(), 4);
+    let (f, f2, f3, f4) = (frame_tuple[0], frame_tuple[1], frame_tuple[2], frame_tuple[3]);
+    match crate::activate(pid_to_option(pid), id, (f, f2, f3, f4), debug) {
+        Ok(()) => ActivateStatus::Ok,
+        Err(ActivateError::NotFound) => ActivateStatus::NotFound,
+        Err(ActivateError::ActionUnsupported) => ActivateStatus::ActionUnsupported,
+        Err(ActivateError::Failed(_)) => ActivateStatus::Failed,
+    }
+}
+
+/// Result of [`hintnav_activate`], mirrored for C as a plain int.
+///
+/// Kept as a distinct type so Swift can switch on a named case instead of
+/// magic numbers; `repr(u8)` makes the size/ABI explicit.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ActivateStatus {
+    /// Element matched and its press-like action ran.
+    Ok = 0,
+    /// No element matched the id+frame (stale id, or element vanished).
+    NotFound = 1,
+    /// The element exposes no press-like action — hinting and activation are
+    /// meant to agree, so this is a bug (see activate's action-set mirror).
+    ActionUnsupported = 2,
+    /// The AX call failed (stale element, messaging timeout).
+    Failed = 3,
 }
 
 /// Convert a `(Element, hint)` pair into an [`FfiHint`], owning the strings.
@@ -203,8 +270,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_result_round_trips_safely() {
-        // The Some(vec![]) path: into_raw_parts on an empty Vec yields a
+    fn empty_result_round_trips_safely() {        // The Some(vec![]) path: into_raw_parts on an empty Vec yields a
         // dangling (non-null) ptr with len/cap 0. Free must not UB.
         let vec: Vec<FfiHint> = std::iter::empty::<(Element, String)>()
             .map(to_ffi_hint)
@@ -216,5 +282,42 @@ mod tests {
         unsafe {
             hintnav_hint_vec_free(v);
         }
+    }
+
+    #[test]
+    fn activate_null_id_is_not_found() {
+        // The id pointer is the only FFI input that can be null; it must not
+        // deref. Status mapping is what matters here — non-macOS activate always
+        // returns NotFound, so this also exercises the CStr → &str → status path.
+        let frame = [0.0; 4];
+        unsafe {
+            assert_eq!(hintnav_activate(-1, std::ptr::null(), frame.as_ptr(), false), ActivateStatus::NotFound);
+            let id = CString::new("x").unwrap();
+            assert_eq!(hintnav_activate(-1, id.as_ptr(), std::ptr::null(), false), ActivateStatus::NotFound);
+        }
+    }
+
+    #[test]
+    fn activate_round_trips_cstring_id() {
+        let id = CString::new("address-bar").unwrap();
+        let frame = [0.0, 24.0, 1440.0, 40.0];
+        // Frontmost pid (-1); mock/non-macOS path can't find it → NotFound,
+        // but the CStr read + ActivateError mapping ran without UB.
+        unsafe {
+            assert_eq!(
+                hintnav_activate(-1, id.as_ptr(), frame.as_ptr(), false),
+                ActivateStatus::NotFound
+            );
+        }
+    }
+
+    #[test]
+    fn activate_status_has_stable_abi_values() {
+        // The C header + Swift switch on these raw ints; freezing them keeps
+        // the shell from silently misinterpreting a status across versions.
+        assert_eq!(ActivateStatus::Ok as u8, 0);
+        assert_eq!(ActivateStatus::NotFound as u8, 1);
+        assert_eq!(ActivateStatus::ActionUnsupported as u8, 2);
+        assert_eq!(ActivateStatus::Failed as u8, 3);
     }
 }

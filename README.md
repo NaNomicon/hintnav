@@ -31,20 +31,21 @@ hintnav
 
 macOS is the first supported platform. The core and macOS backend are
 functional — the backend enumerates real on-screen elements via AXUIElement,
-assigns hints, and can activate an element by id. The Swift/AppKit shell draws
-a hint overlay per screen and toggles it with a global hotkey (⌥⌘K); the FFI
-bridge it calls is in place.
+assigns hints, and activates an element by id. The Swift/AppKit shell draws a
+hint overlay per screen, toggles it with a global hotkey (⌥⌘K), and types a
+hint letter to activate the element (Esc dismisses). The FFI bridge it calls
+is in place.
 
 ## Known limitations
 
-- The macOS shell runs an overlay but activation is not yet wired: hints are
-  drawn and toggled, but typing a hint does not yet click the element (the CLI
-  can activate by id via `--activate <id>`).
 - Chromium/Electron apps (Chrome, VS Code, Arc, Slack, Discord) build their
   accessibility tree asynchronously; the first enumeration after launch may be
   partial.
 - System UI (menu bar, Spotlight, file dialogs) is not enumerated — only the
   frontmost app's window tree.
+- With more than 26 actionable elements, hints fall back to two-letter chains;
+  the shell currently activates single-letter hints only (chain hints dismiss
+  the overlay without activating).
 
 ## License
 

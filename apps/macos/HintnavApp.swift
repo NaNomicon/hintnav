@@ -25,9 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkeyManager = HotkeyManager()
     private let hintKeyManager = HintKeyManager()
     /// The hints currently drawn, keyed by hint letter for activate. Cleared
-    /// when the overlay hides; stale ids/frames are safe (Rust re-walks by
-    /// id+frame on activate).
+    /// when the overlay hides. `currentPid` is the app the hints were enumerated
+    /// from — captured once so activate targets the SAME app (passing pid: -1
+    /// re-resolves "frontmost" independently and could drift on a Cmd+Tab).
     private var currentHints: [EnumeratedHint] = []
+    private var currentPid: Int32 = -1
     /// Whether the overlay is user-shown. Hidden stays hidden: auto-refresh
     /// (app switch, screen change) only redraws while visible.
     private var showingHints = true
@@ -102,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard showingHints else { return }
         if let hint, let target = currentHints.first(where: { $0.hint == String(hint) }) {
             let f = target.frame
-            let status = activateHint(pid: -1, id: target.id, frame: f)
+            let status = activateHint(pid: currentPid, id: target.id, frame: f)
             switch status {
             case .ok:
                 NSLog("hintnav: activated %@ (%@)", target.id, String(hint))
@@ -124,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Clear the drawn hints and the current-hint lookup.
     private func hideHints() {
         currentHints = []
+        currentPid = -1
         for window in overlayWindows {
             (window.contentView as? OverlayView)?.hints = []
         }
@@ -173,7 +176,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // function all refresh paths route through), not in each caller.
         guard showingHints else { return }
         // 26 letters in the Latin alphabet → 26 + 26^2 = 702 hints max.
-        let hints = enumerateHints(pid: -1, singleLetterCount: 26, debug: false)
+        // Capture the pid up front so activate targets the SAME app enumerate
+        // did — passing -1 to both lets a Cmd+Tab between them drift to a new
+        // frontmost app and activate there instead.
+        currentPid = frontmostPid()
+        let hints = enumerateHints(pid: currentPid, singleLetterCount: 26, debug: false)
         apply(hints)
     }
 
@@ -195,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if hints.isEmpty {
             NSLog("hintnav: no actionable elements; clearing overlay")
             currentHints = []
+            currentPid = -1
             hintKeyManager.unregister()
             for window in overlayWindows {
                 (window.contentView as? OverlayView)?.hints = []
